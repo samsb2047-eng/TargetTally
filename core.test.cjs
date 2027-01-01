@@ -1,0 +1,27 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
+const html = fs.readFileSync(path.join(__dirname, '..','index.html'), 'utf8');
+const core = html.split('<script id="core">')[1].split('</script>')[0];
+const {compare,csv} = vm.runInNewContext(core + '\n;({compare,csv})');
+test('worked example', () => {
+  const r = compare('MAOB, DRD2, ACHE, MAOB, CYP1A2','DRD2, MAOB, SNCA, PARK7');
+  assert.equal(r.rows.length,6);
+  assert.equal(r.shared,2);
+  assert.equal(r.jaccard,1/3);
+  assert.equal(r.rows.filter(x=>x.group==='shared').map(x=>x.symbol).join(','),'DRD2,MAOB');
+});
+test('empty union',()=> assert.equal(compare(' , ;','').jaccard,null));
+test('one list only',()=> assert.equal(compare('','A').rows[0].group,'bOnly'));
+test('mixed separators',()=> assert.equal(compare('A, B;C\r\nD\tE','A B C D E').shared,5));
+test('case sensitive by default',()=> assert.equal(compare('Ab','AB').shared,0));
+test('optional uppercase collapses repeats',()=> assert.equal(compare('ab Ab','AB',true).a.get('AB'),2));
+test('duplicates do not inflate overlap',()=> assert.equal(compare('A A A','A A').shared,1));
+test('symbol punctuation preserved',()=> assert.equal(compare('HLA-DRA','HLA-DRA').jaccard,1));
+test('disjoint lists',()=> assert.equal(compare('X','Y').jaccard,0));
+test('CSV includes counts, group and mode',()=>assert.ok(csv(compare('x x','Y',true)).includes('"X",2,0,aOnly,uppercase\r\n')));
+test('CSV protects formula prefixes',()=>assert.ok(csv(compare('=3+3','')).includes("\u0027=3+3")));
+test('CSV quotes are doubled',()=>assert.ok(csv(compare('A"B','')).includes('"A""B"')));
+test('ordering does not affect export',()=>assert.equal(csv(compare('A B','A C')),csv(compare('B A','C A'))));
